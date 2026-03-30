@@ -28,10 +28,10 @@ async fn main() -> anyhow::Result<()> {
     sdv_tracing::init_tracing();
     binder::ProcessState::start_thread_pool();
 
-    let res = sdv_comms_ctx::wait_for_agents();
-    if let Err(ref err) = res {
+    sdv_comms_ctx::wait_for_agents().map_err(|err| {
         error!("wait_for_agents() failed with error: {:?}", err);
-    }
+        err
+    })?;
 
     sdv_vpm::create_and_start_agent(Agent::new).await?;
 
