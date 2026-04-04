@@ -203,43 +203,29 @@ async fn notify_oem(
                 "Successfully notified all callbacks, notifying OEM for {:?}!",
                 new_state.get_report()
             );
-            if let Err(err) = cloned_power_state_notifier
+            let result = cloned_power_state_notifier
                 .notify_oem(new_state.get_report(), PowerStateChangeReason::HOST_REQUESTED)
-                .await
-            {
-                error!(
-                    "Failed to notify OEM about power state update {:?}: {:?}",
-                    new_state.get_report(),
-                    err
-                );
-            }
+                .await;
+            debug!("OEM state update result {:?} {:?}", new_state.get_report(), result);
         }
         Err(PowerStateNotificationError::TimedOut) => {
             debug!("Call to notify callbacks has timed-out!");
-            if let Err(err) = cloned_power_state_notifier
+            let result = cloned_power_state_notifier
                 .notify_oem(new_state.get_report(), PowerStateChangeReason::TIMEOUT)
-                .await
-            {
-                error!(
-                    "Failed to notify OEM about power state update {:?}: {:?}",
-                    new_state.get_report(),
-                    err
-                );
-            }
+                .await;
+            debug!("OEM state update result {:?} {:?}", new_state.get_report(), result);
         }
         Err(e) => {
             debug!("Failed to notify one of the callbacks! error={e}");
-            if let Err(err) = cloned_power_state_notifier
+            let result = cloned_power_state_notifier
                 //TODO: b/353655403 Add more reasons for failing callbacks.
                 .notify_oem(new_state.get_report(), PowerStateChangeReason::TIMEOUT)
-                .await
-            {
-                error!(
-                    "Failed to notify OEM about power state update {:?}: {:?}",
-                    new_state.get_report(),
-                    err
-                );
-            }
+                .await;
+            debug!(
+                "OEM was notified about power state update {:?} {:?}",
+                new_state.get_report(),
+                result
+            );
         }
     }
 }
