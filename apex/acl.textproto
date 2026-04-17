@@ -13,8 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# proto-file: //system/software_defined_vehicle/middleware/service_authz/proto/sdv/authz/policy/acl_policy.proto
-# proto-message: AclPolicy
+# proto-file: //system/software_defined_vehicle/middleware/service_authz/proto/sdv/authz/policy/authz_policy.proto
+# proto-message: AuthzPolicy
 
 # ACL policies for VPM Unit Types.
 
@@ -30,8 +30,8 @@ acls {
 
 acls {
     name: "VpmClients"
-    include: "com.sdv.google.orchestrator.OrchestratorServiceBundle"
-    include: "com.sdv.google.orchestrator.test.OrchTestServiceBundle"
+    include: "com.android.sdv.orchestrator.OrchestratorServiceBundle"
+    include: "com.android.sdv.orchestrator.test.OrchTestServiceBundle"
     include: "com.android.sdv.vpm.client.VpmSystemClient"
     include: "com.android.sdv.vpm.vehicle.client.subscriber.VehicleStateSubscriber"
 }
@@ -54,4 +54,16 @@ service_units {
 service_units {
     name: "com-android-sdv-vpm-vpm-system-service"
     acl_names: "VpmClients"
+}
+
+# Permissions
+
+publisher {
+    message: "com.android.sdv.vpm.vehicle.VehicleStateChange"
+    topic: "com-android-sdv-vpm-vehicle-vehicle-state-change-unique"
+}
+
+server {
+    service: "com.android.sdv.vpm.VpmSystemService"
+    channel: "com-android-sdv-vpm-vpm-system-service"
 }
