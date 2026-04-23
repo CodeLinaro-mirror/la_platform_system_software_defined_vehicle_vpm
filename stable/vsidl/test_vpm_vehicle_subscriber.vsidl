@@ -22,15 +22,18 @@ service_bundle {
     name: "VpmSystemClient"
 
     subscriber {
-        message:  "com.android.sdv.vpm.vehicle.VehicleStateChange"
+        message: "com.android.sdv.vpm.vehicle.VehicleStateChange"
+        topic: "com-android-sdv-vpm-vehicle-vehicle-state-change-unique"
     }
 
     server {
         service: "com.android.sdv.vpm.client.PowerNotificationService"
+        channel: "com-android-sdv-vpm-client-power-notification-service"
     }
 
     client {
         service: "com.android.sdv.vpm.VpmSystemService"
+        channel: "com-android-sdv-vpm-vpm-system-service"
     }
 
 }

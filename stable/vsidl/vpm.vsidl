@@ -25,17 +25,21 @@ service_bundle {
 
     # OEM-facing RPC server that allows the OEM to set the vehicle state [Not to third party applications and services].
     server {
-      service: "com.android.sdv.vpm.VpmSystemService"
+      service: "VpmSystemService"
+      channel: "com-android-sdv-vpm-vpm-system-service"
     }
 
     # OEM-facing RPC client that notifies the OEM with power state update [Not to third party applications and services].
     client {
       service: "com.android.sdv.vpm.client.PowerNotificationService"
+      channel: "com-android-sdv-vpm-client-power-notification-service"
     }
 
     # Public Data tunnel publisher for vehicle state.
     publisher {
         message: "com.android.sdv.vpm.vehicle.VehicleStateChange"
+        topic: "com-android-sdv-vpm-vehicle-vehicle-state-change-unique"
+        capacity: 2
     }
 
 }

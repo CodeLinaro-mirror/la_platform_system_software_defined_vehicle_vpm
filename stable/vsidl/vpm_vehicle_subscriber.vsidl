@@ -23,5 +23,6 @@ service_bundle {
     # Subscriber to the vehicle state updates.
     subscriber {
         message: "com.android.sdv.vpm.vehicle.VehicleStateChange"
+        topic: "com-android-sdv-vpm-vehicle-vehicle-state-change-unique"
     }
 }

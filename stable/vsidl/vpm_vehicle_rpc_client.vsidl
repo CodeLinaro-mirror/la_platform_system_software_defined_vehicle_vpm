@@ -24,10 +24,12 @@ service_bundle {
     # Client for VPM system interface.
     client {
         service: "com.android.sdv.vpm.VpmSystemService"
+        channel: "com-android-sdv-vpm-vpm-system-service"
     }
 
     # Server to VPM notification interface.
     server {
-        service: "com.android.sdv.vpm.client.PowerNotificationService"
+        service: "PowerNotificationService"
+        channel: "com-android-sdv-vpm-client-power-notification-service"
     }
 }
