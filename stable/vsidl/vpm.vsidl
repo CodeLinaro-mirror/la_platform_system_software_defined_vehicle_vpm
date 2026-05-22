@@ -39,6 +39,7 @@ service_bundle {
     publisher {
         message: "com.android.sdv.vpm.vehicle.VehicleStateChange"
         topic: "com-android-sdv-vpm-vehicle-vehicle-state-change-unique"
+        service_unit_name: "com-android-sdv-vpm-vehicle-vehicle-state-change-unique"
         capacity: 2
     }
 

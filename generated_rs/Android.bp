@@ -42,5 +42,5 @@ genrule {
         "$(genDir) " +
         "$(out)" +
         " '$(locations :libsdv_vpm_protos) $(locations :system_software_defined_vehicle_automotive_services_vpm_stable_vsidl)'" +
-        " -- --target-api pdk29",
+        " -- --target-api latest",
 }

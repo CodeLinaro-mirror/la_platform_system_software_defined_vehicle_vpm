@@ -19,29 +19,26 @@ mod power_service;
 mod power_state;
 mod power_state_notifier;
 mod system_service;
-use crate::power_service::PowerService;
-use crate::power_service::PowerServiceImpl;
-use crate::power_service::PowerStateRequestHandlerImpl;
-use crate::power_state::PowerState;
-use crate::power_state_notifier::PowerStateNotifier;
-use crate::power_state_notifier::PowerStateNotifierImpl;
-use crate::system_service::VpmService;
-use crate::system_service::VpmServiceImpl;
+use std::{future::Future, str::FromStr, sync::Arc};
+
 use anyhow::anyhow;
-use log::error;
-use log::info;
+use log::{error, info};
 use mockall::automock;
-use sdv_comms::ContextRef;
-use sdv_comms::id::ServiceFqin;
-use sdv_mw_rs_com_android_sdv_vpm_vpm_system_service_bundle::VpmSystemServiceBundle;
-use sdv_mw_rs_com_android_sdv_vpm_vpm_system_service_bundle::publisher::Variant;
+use sdv_comms::{ContextRef, id::ServiceFqin};
+use sdv_mw_rs_com_android_sdv_vpm_vpm_system_service_bundle::{
+    PublisherDescriptors, VpmSystemServiceBundle,
+};
 use sdv_mw_rs_comms::Publisher;
 use sdv_mw_rs_sdv_comms::SdvComms;
 use sdv_vpm_api::vehicle::VehicleStateChange;
-use std::future::Future;
-use std::str::FromStr;
-use std::sync::Arc;
 use tracing::instrument;
+
+use crate::{
+    power_service::{PowerService, PowerServiceImpl, PowerStateRequestHandlerImpl},
+    power_state::PowerState,
+    power_state_notifier::{PowerStateNotifier, PowerStateNotifierImpl},
+    system_service::{VpmService, VpmServiceImpl},
+};
 
 const POWER_STATE_CHANNEL_QUEUE_SIZE: usize = 1;
 
@@ -57,12 +54,17 @@ pub struct Agent {
 
 #[automock]
 trait VpmServiceBundle: Send {
-    fn get_vehicle_state_publisher(&mut self) -> Option<Publisher<VehicleStateChange>>;
+    fn take_vehicle_state_publisher(&mut self) -> Option<Publisher<VehicleStateChange>>;
 }
 
-impl VpmServiceBundle for VpmSystemServiceBundle {
-    fn get_vehicle_state_publisher(&mut self) -> Option<Publisher<VehicleStateChange>> {
-        self.take_publisher(Variant::UNIQUE)
+struct VpmServiceBundleImpl {
+    _bundle: VpmSystemServiceBundle,
+    publisher: Option<Publisher<VehicleStateChange>>,
+}
+
+impl VpmServiceBundle for VpmServiceBundleImpl {
+    fn take_vehicle_state_publisher(&mut self) -> Option<Publisher<VehicleStateChange>> {
+        self.publisher.take()
     }
 }
 
@@ -97,10 +99,26 @@ impl Agent {
             power_service.get_power_state_request_sender(),
             power_service.get_power_state_watch_receiver(),
         );
-        let vpm_bundle = VpmSystemServiceBundle::new(comms, (Arc::new(rpc_server),))
+        let vpm_bundle = VpmSystemServiceBundle::builder()
+            .set_comms(comms.clone())
+            .set_server_com_android_sdv_vpm_vpm_system_service(Arc::new(rpc_server))
+            .build()
             .await
             .map_err(|e| anyhow!("VPM Bundle failed to initialize {e}"))?;
-        Ok(Self::new_with_services(Box::new(system_service), power_service, Box::new(vpm_bundle)))
+
+        let descriptor = PublisherDescriptors::<sdv_vpm_api::vehicle::VehicleStateChange>::COM_ANDROID_SDV_VPM_VEHICLE_VEHICLE_STATE_CHANGE_UNIQUE;
+        let publisher = sdv_mw_clientlib::create_publisher(comms.as_ref(), descriptor)
+            .await
+            .map_err(|e| anyhow!("Failed to create vehicle state publisher: {e}"))?;
+
+        let vpm_service_bundle =
+            VpmServiceBundleImpl { _bundle: vpm_bundle, publisher: Some(publisher) };
+
+        Ok(Self::new_with_services(
+            Box::new(system_service),
+            power_service,
+            Box::new(vpm_service_bundle),
+        ))
     }
 
     fn new_with_services(
@@ -116,7 +134,7 @@ impl Agent {
     pub async fn start(&mut self) {
         info!("Starting VPM Agent.");
         let _ = tokio::join!(
-            self.system_service.start(self.vpm_bundle.get_vehicle_state_publisher()),
+            self.system_service.start(self.vpm_bundle.take_vehicle_state_publisher()),
             self.power_service.start()
         );
     }
@@ -142,21 +160,23 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Agent;
-    use crate::power_service::MockPowerService;
-    use crate::power_service::MockPowerStateRequestHandler;
-    use crate::power_service::PowerRequest;
-    use crate::power_state::PowerOffExit;
-    use crate::system_service::MockVpmService;
-    use crate::system_service::RpcServer;
+    use crate::{
+        Agent,
+        power_service::{MockPowerService, MockPowerStateRequestHandler, PowerRequest},
+        power_state::PowerOffExit,
+        system_service::{MockVpmService, RpcServer},
+    };
     use sdv_mw_rs_comms::ServerTransport;
     use sdv_mw_rs_comms_mocks::{MockCommunicate, MockPublish};
     use sdv_status_rs::{SdvStatus, SdvStatusCode};
     use sdv_vpm_api::vehicle::VpmVehicleState;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use tokio::sync::mpsc::channel;
-    use tokio::sync::watch::channel as WatchChannel;
-    use tokio::time::{Duration, timeout};
+    use tokio::{
+        sync::{mpsc::channel, watch::channel as WatchChannel},
+        time::{Duration, timeout},
+    };
+    struct MockServerTransport;
+    impl ServerTransport for MockServerTransport {}
 
     #[tokio::test]
     async fn vpm_agent_starts() {
@@ -182,7 +202,7 @@ mod tests {
         // Expect: the power service to start.
         mock_power_service.expect_start().times(1).returning(|| Ok(()));
         // Expect: get vehicle state publisher to be called.
-        mock_vpm_bundle.expect_get_vehicle_state_publisher().times(1).returning(|| None);
+        mock_vpm_bundle.expect_take_vehicle_state_publisher().times(1).returning(|| None);
 
         // When: the new agent is created, publisher and rpc servers are created.
         let mut agent = Agent::new_with_services(
@@ -217,7 +237,7 @@ mod tests {
 
         // Expect: the vpm bundle to provide a publisher.
         mock_vpm_bundle
-            .expect_get_vehicle_state_publisher()
+            .expect_take_vehicle_state_publisher()
             .times(1)
             .return_once(|| Some(publisher));
 
@@ -248,30 +268,31 @@ mod tests {
         let (tx, _) = channel::<VpmVehicleState>(1);
         let mock_power_handler = MockPowerStateRequestHandler::new();
         let rpc_server = Arc::new(RpcServer::new(tx, Box::new(mock_power_handler)));
-        struct MockServerTransport;
-        impl ServerTransport for MockServerTransport {}
 
-        mock_comms.expect_create_publish().times(1).returning(|_| {
-            let mock_publish_handle: Box<dyn sdv_mw_rs_comms::Publish> =
-                Box::new(MockPublish::new());
-            Ok(mock_publish_handle)
-        });
         mock_comms.expect_create_server_transport_all_methods().times(1).returning(|_, _| {
             let mock_server_transport: Box<dyn ServerTransport> = Box::new(MockServerTransport);
             Ok(mock_server_transport)
         });
-        let bundle =
-            VpmSystemServiceBundle::new(Arc::new(mock_comms), (rpc_server,)).await.unwrap();
-        let mut bundle: Box<dyn VpmServiceBundle> = Box::new(bundle);
+        let bundle = VpmSystemServiceBundle::builder()
+            .set_comms(Arc::new(mock_comms))
+            .set_server_com_android_sdv_vpm_vpm_system_service(rpc_server)
+            .build()
+            .await
+            .expect("VPM Bundle failed to initialize");
+
+        let mock_publish_handle: Box<dyn sdv_mw_rs_comms::Publish> = Box::new(MockPublish::new());
+        let publisher = Publisher::new(mock_publish_handle);
+        let wrapper = VpmServiceBundleImpl { _bundle: bundle, publisher: Some(publisher) };
+        let mut bundle: Box<dyn VpmServiceBundle> = Box::new(wrapper);
 
         // When: get_vehicle_state_publisher is called for the first time.
-        let first_call_result = bundle.get_vehicle_state_publisher();
+        let first_call_result = bundle.take_vehicle_state_publisher();
 
         // Then: it returns a publisher.
         assert!(first_call_result.is_some(), "Expected to get a publisher on the first call.");
 
         // When: get_vehicle_state_publisher is called for the second time.
-        let second_call_result = bundle.get_vehicle_state_publisher();
+        let second_call_result = bundle.take_vehicle_state_publisher();
 
         // Then: it returns None, as the publisher has been taken.
         assert!(second_call_result.is_none(), "Expected to get None on the second call.");
@@ -288,9 +309,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn new_with_comms_fails_when_bundle_fails() {
+    async fn new_with_comms_fails_when_publisher_fails() {
         // Given a mock comms that fails to create a publisher.
         let mut mock_comms = MockCommunicate::new();
+
+        mock_comms.expect_create_server_transport_all_methods().times(1).returning(|_, _| {
+            let mock_server_transport: Box<dyn ServerTransport> = Box::new(MockServerTransport);
+            Ok(mock_server_transport)
+        });
         mock_comms
             .expect_create_publish()
             .times(1)
@@ -309,7 +335,7 @@ mod tests {
         // Given a mock comms that succeeds in creating publishers and servers.
         let mut mock_comms = MockCommunicate::new();
 
-        // Mock for VpmSystemServiceBundle::new -> fill_publication_variants
+        // Agent::new_with_comms creates the publisher which calls create_publish
         mock_comms.expect_create_publish().times(1).returning(|_| {
             let mock_publish_handle: Box<dyn sdv_mw_rs_comms::Publish> =
                 Box::new(MockPublish::new());
@@ -317,8 +343,6 @@ mod tests {
         });
 
         // Mock for VpmSystemServiceBundle::new -> add_server
-        struct MockServerTransport;
-        impl ServerTransport for MockServerTransport {}
         mock_comms.expect_create_server_transport_all_methods().times(1).returning(|_, _| {
             let mock_server_transport: Box<dyn ServerTransport> = Box::new(MockServerTransport);
             Ok(mock_server_transport)
@@ -335,6 +359,11 @@ mod tests {
     async fn create_and_start_agent_handles_error() {
         // Given a mock comms that fails to create a publisher, which will cause Agent::new to fail.
         let mut mock_comms = MockCommunicate::new();
+
+        mock_comms.expect_create_server_transport_all_methods().times(1).returning(|_, _| {
+            let mock_server_transport: Box<dyn ServerTransport> = Box::new(MockServerTransport);
+            Ok(mock_server_transport)
+        });
         mock_comms
             .expect_create_publish()
             .times(1)
@@ -363,7 +392,7 @@ mod tests {
             start_called_clone.store(true, Ordering::Relaxed);
             Ok(())
         });
-        mock_vpm_bundle.expect_get_vehicle_state_publisher().times(1).returning(|| None);
+        mock_vpm_bundle.expect_take_vehicle_state_publisher().times(1).returning(|| None);
 
         // When create_and_start_agent is called with a factory for the mock agent.
         let agent_factory = || async {
