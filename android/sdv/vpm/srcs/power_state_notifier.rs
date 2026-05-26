@@ -14,11 +14,11 @@
 // limitations under the License.
 //
 
+use crate::PowerState;
 use crate::power_state_notifier::binder::BinderFeatures;
 use crate::power_state_notifier::binder::ExceptionCode;
 use crate::power_state_notifier::binder::Status;
 use crate::power_state_notifier::binder::ThreadState;
-use crate::PowerState;
 use anyhow::anyhow;
 use async_trait::async_trait;
 use binder::{DeathRecipient, IBinder};
@@ -39,15 +39,15 @@ use mockall::automock;
 use sdv_mw_rs_comms::{ClientAttributes, ClientOptions, Communicate, RpcClient, UnitName};
 use sdv_status_rs::SdvStatusCode;
 use sdv_vpm_api::power::PowerStateReport;
-use sdv_vpm_api::vpm_notifications::power_state_notification_request::PowerStateChangeReason;
 use sdv_vpm_api::vpm_notifications::PowerStateNotificationRequest;
+use sdv_vpm_api::vpm_notifications::power_state_notification_request::PowerStateChangeReason;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::Mutex;
 use thiserror::Error;
 use tokio::runtime::Handle;
-use tokio::sync::watch::Receiver as WatchReceiver;
 use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::watch::Receiver as WatchReceiver;
 use tokio::task::JoinSet;
 use tracing::instrument;
 
@@ -334,7 +334,9 @@ fn convert_to_aidl(power_state_report: PowerStateReport) -> anyhow::Result<Power
         PowerStateReport::WAIT_FOR_FINISH => PowerStateReportAidl::WAIT_FOR_FINISH,
         PowerStateReport::REPORT_UNSPECIFIED => {
             error!("This conversion should never be called!");
-            return Err(anyhow!("This conversion, convert_to_aidl(PowerStateReport::REPORT_UNSPECIFIED), should never be called!"));
+            return Err(anyhow!(
+                "This conversion, convert_to_aidl(PowerStateReport::REPORT_UNSPECIFIED), should never be called!"
+            ));
         }
     })
 }
@@ -380,7 +382,8 @@ mod tests {
         BnPowerStateReportListener, MockIPowerStateReportListener,
     };
     use google_sdv_vpm::aidl::google::sdv::vpm::PowerStateReport::PowerStateReport as PowerStateReportAidl;
-    use sdv_mw_rs_comms::{ClientTransport, MockCommunicate};
+    use sdv_mw_rs_comms::ClientTransport;
+    use sdv_mw_rs_comms_mocks::MockCommunicate;
     use sdv_status_rs::SdvResult;
     use sdv_status_rs::SdvStatus;
     use sdv_vpm_api::power::PowerStateReport;
@@ -498,7 +501,7 @@ mod tests {
         let mut mock_comms = MockCommunicate::new();
         mock_comms.expect_create_client_transport().times(1).returning(|_| {
             let mock_client_transport = MockTestClientTransport::new();
-            Box::pin(async move { Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>) })
+            Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>)
         });
         let notifier = PowerStateNotifierImpl::new(Arc::new(mock_comms), "test");
 
@@ -514,7 +517,7 @@ mod tests {
         mock_comms
             .expect_create_client_transport()
             .times(1)
-            .returning(|_| Box::pin(async move { Err(SdvStatus::new(SdvStatusCode::Unknown)) }));
+            .returning(|_| Err(SdvStatus::new(SdvStatusCode::Unknown)));
         let notifier = PowerStateNotifierImpl::new(Arc::new(mock_comms), "test");
 
         let update_result = notifier.update_client().await;
@@ -697,7 +700,7 @@ mod tests {
         mock_comms.expect_create_client_transport().times(1).returning(|_| {
             let mut mock_client_transport = MockTestClientTransport::new();
             mock_client_transport.expect_call_method().times(1).returning(|_, _| Ok(Vec::new()));
-            Box::pin(async move { Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>) })
+            Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>)
         });
 
         let notifier = PowerStateNotifierImpl::new(Arc::new(mock_comms), "test_vm");
@@ -714,7 +717,7 @@ mod tests {
         mock_comms.expect_create_client_transport().times(1).returning(|_| {
             let mut mock_client_transport = MockTestClientTransport::new();
             mock_client_transport.expect_call_method().times(1).returning(|_, _| Ok(Vec::new()));
-            Box::pin(async move { Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>) })
+            Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>)
         });
 
         let notifier = PowerStateNotifierImpl::new(Arc::new(mock_comms), "test_vm");
@@ -730,7 +733,7 @@ mod tests {
         mock_comms
             .expect_create_client_transport()
             .times(1)
-            .returning(|_| Box::pin(async move { Err(SdvStatus::new(SdvStatusCode::Unknown)) }));
+            .returning(|_| Err(SdvStatus::new(SdvStatusCode::Unknown)));
 
         let notifier = PowerStateNotifierImpl::new(Arc::new(mock_comms), "test_vm");
 
@@ -752,12 +755,12 @@ mod tests {
                 .expect_call_method()
                 .times(1)
                 .returning(|_, _| Err(SdvStatus::new(SdvStatusCode::Unavailable)));
-            Box::pin(async move { Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>) })
+            Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>)
         });
         mock_comms.expect_create_client_transport().times(1).returning(|_| {
             let mut mock_client_transport = MockTestClientTransport::new();
             mock_client_transport.expect_call_method().times(1).returning(|_, _| Ok(Vec::new()));
-            Box::pin(async move { Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>) })
+            Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>)
         });
 
         let notifier = PowerStateNotifierImpl::new(Arc::new(mock_comms), "test_vm");
@@ -776,12 +779,12 @@ mod tests {
                 .expect_call_method()
                 .times(1)
                 .returning(|_, _| Err(SdvStatus::new(SdvStatusCode::Unavailable)));
-            Box::pin(async move { Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>) })
+            Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>)
         });
         mock_comms
             .expect_create_client_transport()
             .times(1)
-            .returning(|_| Box::pin(async move { Err(SdvStatus::new(SdvStatusCode::Internal)) }));
+            .returning(|_| Err(SdvStatus::new(SdvStatusCode::Internal)));
 
         let notifier = PowerStateNotifierImpl::new(Arc::new(mock_comms), "test_vm");
         assert!(notifier.update_client().await.is_ok());
@@ -804,7 +807,7 @@ mod tests {
                 .expect_call_method()
                 .times(1)
                 .returning(|_, _| Err(SdvStatus::new(SdvStatusCode::Unavailable)));
-            Box::pin(async move { Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>) })
+            Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>)
         });
         mock_comms.expect_create_client_transport().times(1).returning(|_| {
             let mut mock_client_transport = MockTestClientTransport::new();
@@ -812,7 +815,7 @@ mod tests {
                 .expect_call_method()
                 .times(1)
                 .returning(|_, _| Err(SdvStatus::new(SdvStatusCode::DeadlineExceeded)));
-            Box::pin(async move { Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>) })
+            Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>)
         });
 
         let notifier = PowerStateNotifierImpl::new(Arc::new(mock_comms), "test_vm");
@@ -835,7 +838,7 @@ mod tests {
                 .expect_call_method()
                 .times(1)
                 .returning(|_, _| Err(SdvStatus::new(SdvStatusCode::InvalidArgument)));
-            Box::pin(async move { Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>) })
+            Ok(Box::new(mock_client_transport) as Box<dyn ClientTransport>)
         });
 
         let notifier = PowerStateNotifierImpl::new(Arc::new(mock_comms), "test_vm");

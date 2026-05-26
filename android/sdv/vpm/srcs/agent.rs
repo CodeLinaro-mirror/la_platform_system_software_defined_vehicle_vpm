@@ -31,10 +31,10 @@ use anyhow::anyhow;
 use log::error;
 use log::info;
 use mockall::automock;
-use sdv_comms::id::ServiceFqin;
 use sdv_comms::ContextRef;
-use sdv_mw_rs_com_android_sdv_vpm_vpm_system_service_bundle::publisher::Variant;
+use sdv_comms::id::ServiceFqin;
 use sdv_mw_rs_com_android_sdv_vpm_vpm_system_service_bundle::VpmSystemServiceBundle;
+use sdv_mw_rs_com_android_sdv_vpm_vpm_system_service_bundle::publisher::Variant;
 use sdv_mw_rs_comms::Publisher;
 use sdv_mw_rs_sdv_comms::SdvComms;
 use sdv_vpm_api::vehicle::VehicleStateChange;
@@ -142,21 +142,21 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Agent;
     use crate::power_service::MockPowerService;
     use crate::power_service::MockPowerStateRequestHandler;
     use crate::power_service::PowerRequest;
     use crate::power_state::PowerOffExit;
     use crate::system_service::MockVpmService;
     use crate::system_service::RpcServer;
-    use crate::Agent;
-    use sdv_mw_rs_comms::MockPublish;
-    use sdv_mw_rs_comms::{MockCommunicate, ServerTransport};
+    use sdv_mw_rs_comms::ServerTransport;
+    use sdv_mw_rs_comms_mocks::{MockCommunicate, MockPublish};
     use sdv_status_rs::{SdvStatus, SdvStatusCode};
     use sdv_vpm_api::vehicle::VpmVehicleState;
     use std::sync::atomic::{AtomicBool, Ordering};
     use tokio::sync::mpsc::channel;
     use tokio::sync::watch::channel as WatchChannel;
-    use tokio::time::{timeout, Duration};
+    use tokio::time::{Duration, timeout};
 
     #[tokio::test]
     async fn vpm_agent_starts() {
@@ -254,11 +254,11 @@ mod tests {
         mock_comms.expect_create_publish().times(1).returning(|_| {
             let mock_publish_handle: Box<dyn sdv_mw_rs_comms::Publish> =
                 Box::new(MockPublish::new());
-            Box::pin(async move { Ok(mock_publish_handle) })
+            Ok(mock_publish_handle)
         });
         mock_comms.expect_create_server_transport_all_methods().times(1).returning(|_, _| {
             let mock_server_transport: Box<dyn ServerTransport> = Box::new(MockServerTransport);
-            Box::pin(async move { Ok(mock_server_transport) })
+            Ok(mock_server_transport)
         });
         let bundle =
             VpmSystemServiceBundle::new(Arc::new(mock_comms), (rpc_server,)).await.unwrap();
@@ -294,7 +294,7 @@ mod tests {
         mock_comms
             .expect_create_publish()
             .times(1)
-            .returning(|_| Box::pin(async { Err(SdvStatus::new(SdvStatusCode::Unknown)) }));
+            .returning(|_| Err(SdvStatus::new(SdvStatusCode::Unknown)));
 
         // When Agent::new_with_comms is called.
         let result = Agent::new_with_comms(Arc::new(mock_comms), "test_vm").await;
@@ -313,7 +313,7 @@ mod tests {
         mock_comms.expect_create_publish().times(1).returning(|_| {
             let mock_publish_handle: Box<dyn sdv_mw_rs_comms::Publish> =
                 Box::new(MockPublish::new());
-            Box::pin(async move { Ok(mock_publish_handle) })
+            Ok(mock_publish_handle)
         });
 
         // Mock for VpmSystemServiceBundle::new -> add_server
@@ -321,7 +321,7 @@ mod tests {
         impl ServerTransport for MockServerTransport {}
         mock_comms.expect_create_server_transport_all_methods().times(1).returning(|_, _| {
             let mock_server_transport: Box<dyn ServerTransport> = Box::new(MockServerTransport);
-            Box::pin(async move { Ok(mock_server_transport) })
+            Ok(mock_server_transport)
         });
 
         // When Agent::new_with_comms is called.
@@ -338,7 +338,7 @@ mod tests {
         mock_comms
             .expect_create_publish()
             .times(1)
-            .returning(|_| Box::pin(async { Err(SdvStatus::new(SdvStatusCode::Unknown)) }));
+            .returning(|_| Err(SdvStatus::new(SdvStatusCode::Unknown)));
 
         // When create_and_start_agent is called with a factory that uses the failing comms.
         let result =

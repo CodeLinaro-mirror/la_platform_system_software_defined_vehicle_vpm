@@ -15,11 +15,11 @@
 //
 //! Vehicle and Power Mode Agent.
 //!
-use crate::power_state::*;
-use crate::power_state_notifier::PowerStateNotificationError;
+use crate::POWER_STATE_CHANNEL_QUEUE_SIZE;
 use crate::PowerStateNotifier;
 use crate::PowerStateNotifierImpl;
-use crate::POWER_STATE_CHANNEL_QUEUE_SIZE;
+use crate::power_state::*;
+use crate::power_state_notifier::PowerStateNotificationError;
 use anyhow::anyhow;
 use async_trait::async_trait;
 use log::{debug, error, info};
@@ -30,16 +30,16 @@ use sdv_vpm_api::vpm::PowerStateRequest;
 use sdv_vpm_api::vpm::ShutdownType;
 use sdv_vpm_api::vpm_notifications::power_state_notification_request::PowerStateChangeReason;
 use std::sync::Arc;
-use tokio::sync::mpsc::{channel, Receiver, Sender};
+use tokio::sync::mpsc::{Receiver, Sender, channel};
 use tokio::sync::watch::{
-    channel as watch_channel, Receiver as WatchReceiver, Sender as WatchSender,
+    Receiver as WatchReceiver, Sender as WatchSender, channel as watch_channel,
 };
 use tokio::task::JoinHandle;
-use tokio::time::sleep;
 use tokio::time::Duration;
+use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
-use tracing::instrument;
 use tracing::Level;
+use tracing::instrument;
 
 #[automock]
 #[async_trait]
@@ -378,7 +378,7 @@ fn validate_power_state_request(request: PowerStateChangeRequest) -> anyhow::Res
             ShutdownType::SUSPEND_TO_RAM => Box::new(SuspendToRamEnter {}),
             ShutdownType::SUSPEND_TO_DISK => Box::new(SuspendToDiskEnter {}),
             ShutdownType::SHUTDOWN_TYPE_UNSPECIFIED => {
-                return Err(anyhow!("Shutdown type was not specified!"))
+                return Err(anyhow!("Shutdown type was not specified!"));
             }
         },
         PowerStateRequest::FINISH_SHUTDOWN => match request
@@ -390,11 +390,11 @@ fn validate_power_state_request(request: PowerStateChangeRequest) -> anyhow::Res
             ShutdownType::SUSPEND_TO_RAM => Box::new(SuspendToRamPostFinish {}),
             ShutdownType::SUSPEND_TO_DISK => Box::new(SuspendToDiskPostFinish {}),
             ShutdownType::SHUTDOWN_TYPE_UNSPECIFIED => {
-                return Err(anyhow!("Shutdown type was not specified!"))
+                return Err(anyhow!("Shutdown type was not specified!"));
             }
         },
         PowerStateRequest::REQUEST_UNSPECIFIED => {
-            return Err(anyhow!("Power request was not specified!"))
+            return Err(anyhow!("Power request was not specified!"));
         }
     };
 
@@ -416,6 +416,8 @@ fn validate_power_state_request(request: PowerStateChangeRequest) -> anyhow::Res
 #[cfg(test)]
 mod tests {
     use super::validate_power_state_request;
+    use crate::PowerServiceImpl;
+    use crate::PowerStateRequestHandlerImpl;
     use crate::power_service::PowerRequest;
     use crate::power_service::PowerService;
     use crate::power_service::PowerStateRequestHandler;
@@ -423,8 +425,6 @@ mod tests {
     use crate::power_state::*;
     use crate::power_state_notifier::MockPowerStateNotifier;
     use crate::power_state_notifier::PowerStateNotificationError;
-    use crate::PowerServiceImpl;
-    use crate::PowerStateRequestHandlerImpl;
     use googletest::fail;
     use sdv_vpm_api::power::PowerStateReport;
     use sdv_vpm_api::vpm::PowerStateChangeRequest;
@@ -434,13 +434,13 @@ mod tests {
     use std::sync::Arc;
     use tokio::sync::mpsc::channel;
     use tokio::sync::watch::channel as WatchChannel;
-    use tokio::time::timeout;
     use tokio::time::Duration;
+    use tokio::time::timeout;
 
     use crate::power_service::notify_oem;
     use anyhow::anyhow;
     use protobuf::EnumOrUnknown;
-    use sdv_mw_rs_comms::MockCommunicate;
+    use sdv_mw_rs_comms_mocks::MockCommunicate;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     #[tokio::test]
@@ -1361,8 +1361,8 @@ mod tests {
     }
 
     #[test]
-    fn test_validate_power_state_request_invalid_enum_integer_for_shutdown_type_when_prepare_shutdown(
-    ) {
+    fn test_validate_power_state_request_invalid_enum_integer_for_shutdown_type_when_prepare_shutdown()
+     {
         let request = PowerStateChangeRequest {
             power_request: PowerStateRequest::PREPARE_SHUTDOWN.into(),
             shutdown_type: EnumOrUnknown::<ShutdownType>::from_i32(-1),
@@ -1375,8 +1375,8 @@ mod tests {
     }
 
     #[test]
-    fn test_validate_power_state_request_invalid_enum_integer_for_shutdown_type_when_finish_shutdown(
-    ) {
+    fn test_validate_power_state_request_invalid_enum_integer_for_shutdown_type_when_finish_shutdown()
+     {
         let request = PowerStateChangeRequest {
             power_request: PowerStateRequest::FINISH_SHUTDOWN.into(),
             shutdown_type: EnumOrUnknown::<ShutdownType>::from_i32(-1),

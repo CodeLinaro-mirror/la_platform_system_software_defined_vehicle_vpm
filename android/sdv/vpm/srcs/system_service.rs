@@ -15,10 +15,10 @@
 //
 //! Vehicle and Power Mode Agent.
 //!
-use crate::power_service::PowerRequest;
-use crate::power_service::PowerStateRequestHandler;
 use crate::PowerState;
 use crate::PowerStateRequestHandlerImpl;
+use crate::power_service::PowerRequest;
+use crate::power_service::PowerStateRequestHandler;
 use async_trait::async_trait;
 use com_android_sdv_vpm_vpm_system_service_rpc::Interface;
 use log::{error, info};
@@ -29,17 +29,17 @@ use sdv_status_rs::SdvStatus;
 use sdv_status_rs::SdvStatusCode;
 use sdv_vpm_api::vehicle::VehicleStateChange;
 use sdv_vpm_api::vehicle::VpmVehicleState;
-use sdv_vpm_api::vpm::power_state_change_response::PowerStateChangeRequestError;
 use sdv_vpm_api::vpm::GetPowerStateRequest;
 use sdv_vpm_api::vpm::GetPowerStateResponse;
 use sdv_vpm_api::vpm::PowerStateChangeRequest;
 use sdv_vpm_api::vpm::PowerStateChangeResponse;
 use sdv_vpm_api::vpm::SetVehicleStateRequest;
 use sdv_vpm_api::vpm::SetVehicleStateResponse;
+use sdv_vpm_api::vpm::power_state_change_response::PowerStateChangeRequestError;
 use std::sync::Arc;
-use tokio::sync::mpsc::channel;
 use tokio::sync::mpsc::Receiver;
 use tokio::sync::mpsc::Sender as MpscSender;
+use tokio::sync::mpsc::channel;
 use tokio::sync::watch::Receiver as WatchReceiver;
 use tracing::instrument;
 
@@ -179,19 +179,19 @@ mod tests {
     use anyhow::anyhow;
     use com_android_sdv_vpm_vpm_system_service_rpc::Interface;
     use sdv_comms::id::ServiceFqin;
-    use sdv_mw_rs_comms::codec::decode;
-    use sdv_mw_rs_comms::MockPublish;
     use sdv_mw_rs_comms::Publisher;
+    use sdv_mw_rs_comms::codec::decode;
+    use sdv_mw_rs_comms_mocks::MockPublish;
     use sdv_status_rs::SdvStatus;
     use sdv_status_rs::SdvStatusCode;
     use sdv_vpm_api::power::PowerStateReport;
     use sdv_vpm_api::vehicle::VpmVehicleState;
-    use sdv_vpm_api::vpm::power_state_change_response::PowerStateChangeRequestError;
     use sdv_vpm_api::vpm::GetPowerStateRequest;
     use sdv_vpm_api::vpm::PowerStateChangeRequest;
     use sdv_vpm_api::vpm::PowerStateRequest;
     use sdv_vpm_api::vpm::SetVehicleStateRequest;
     use sdv_vpm_api::vpm::ShutdownType;
+    use sdv_vpm_api::vpm::power_state_change_response::PowerStateChangeRequestError;
     use std::str::FromStr;
     use std::time::Duration;
     use tokio::sync::mpsc::channel;
