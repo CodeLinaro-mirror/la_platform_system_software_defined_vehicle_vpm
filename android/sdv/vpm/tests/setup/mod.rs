@@ -15,48 +15,52 @@
 //
 #![allow(dead_code)]
 
-use crate::setup::binder::BinderFeatures;
-use crate::setup::binder::Strong;
+use std::{
+    sync::{
+        Arc,
+        mpsc::{Receiver, Sender, channel},
+    },
+    thread,
+    time::Duration,
+};
+
 use com_android_sdv_vpm_client_power_notification_service_rpc::Interface as NotificationInterface;
 use com_android_sdv_vpm_vpm_system_service_rpc::Client;
 use futures_util::StreamExt;
-use google_sdv_vpm::aidl::google::sdv::vpm::IPowerStateClientApi::{
-    BpPowerStateClientApi, IPowerStateClientApi,
+use google_sdv_vpm::{
+    aidl::google::sdv::vpm::{
+        IPowerStateClientApi::{BpPowerStateClientApi, IPowerStateClientApi},
+        IPowerStateReportListener::{BnPowerStateReportListener, IPowerStateReportListener},
+        PowerStateReport::PowerStateReport as PowerStateReportAidl,
+    },
+    binder,
 };
-use google_sdv_vpm::aidl::google::sdv::vpm::IPowerStateReportListener::{
-    BnPowerStateReportListener, IPowerStateReportListener,
-};
-use google_sdv_vpm::aidl::google::sdv::vpm::PowerStateReport::PowerStateReport as PowerStateReportAidl;
-use google_sdv_vpm::binder;
 use rustutils::android::system_properties::read;
-use sdv_comms::id::ServiceFqin;
-use sdv_comms::ContextRef;
-use sdv_mw_rs_comms::ClientOptions;
-use sdv_mw_rs_comms::RpcClient;
-use sdv_mw_rs_comms::SubscribeOptions;
-use sdv_mw_rs_comms::UnitName;
+use sdv_comms::{ContextRef, id::ServiceFqin};
+use sdv_mw_rs_comms::{ClientOptions, SubscribeOptions};
 use sdv_mw_rs_sdv_comms::SdvComms;
-use sdv_mw_rs_test_sdv_vpm_vpm_system_client::subscriber;
-use sdv_mw_rs_test_sdv_vpm_vpm_system_client::VpmSystemClient;
-use sdv_vpm_api::power::PowerStateReport;
-use sdv_vpm_api::vehicle::VpmVehicleState;
-use sdv_vpm_api::vpm::GetPowerStateRequest;
-use sdv_vpm_api::vpm::PowerStateChangeRequest;
-use sdv_vpm_api::vpm::PowerStateRequest;
-use sdv_vpm_api::vpm::SetVehicleStateRequest;
-use sdv_vpm_api::vpm::ShutdownType;
-use sdv_vpm_api::vpm_notifications::power_state_notification_request::PowerStateChangeReason;
-use sdv_vpm_api::vpm_notifications::PowerStateNotificationRequest;
-use sdv_vpm_api::vpm_notifications::PowerStateNotificationResponse;
-use sdv_vpm_power_persistency_tags::*;
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::Arc;
-use std::thread;
-use std::time::Duration;
-use tokio::sync::mpsc::{
-    channel as tokio_channel, Receiver as TokioReceiver, Sender as TokioSender,
+use sdv_mw_rs_test_sdv_vpm_vpm_system_client::{
+    ClientDescriptors, SubscriberDescriptors, VpmSystemClient,
 };
-use tokio::time::timeout;
+use sdv_vpm_api::{
+    power::PowerStateReport,
+    vehicle::VpmVehicleState,
+    vpm::{
+        GetPowerStateRequest, PowerStateChangeRequest, PowerStateRequest, SetVehicleStateRequest,
+        ShutdownType,
+    },
+    vpm_notifications::{
+        PowerStateNotificationRequest, PowerStateNotificationResponse,
+        power_state_notification_request::PowerStateChangeReason,
+    },
+};
+use sdv_vpm_power_persistency_tags::*;
+use tokio::{
+    sync::mpsc::{Receiver as TokioReceiver, Sender as TokioSender, channel as tokio_channel},
+    time::timeout,
+};
+
+use crate::setup::binder::{BinderFeatures, Strong};
 
 pub const TIMEOUT_IN_SECS: Duration = Duration::from_secs(30);
 pub const OEM_NOTIFICATION_CHANNEL_SIZE: usize = 1;
@@ -254,37 +258,30 @@ impl TestVePSM {
 
         let context = create_context(instance_name);
         let comms = SdvComms { context };
-        let mut bundle =
-            VpmSystemClient::new(Arc::new(comms.clone()), (Arc::new(power_notification_receiver),))
-                .await
-                .unwrap();
-        let client = bundle
-            .create_rpc_client(
-                UnitName::builder()
-                    .package_name("com.android.sdv.vpm")
-                    .bundle_name("VpmSystemServiceBundle")
-                    .vm_name(comms.context.get_self_fqin().get_sdv_vm_name())
-                    .service_unit_name(
-                        com_android_sdv_vpm_vpm_system_service_rpc::Client::DEFAULT_UNIT_NAME,
-                    )
-                    .build()
-                    .unwrap(),
-                ClientOptions::default(),
-            )
+        let bundle = VpmSystemClient::builder()
+            .set_comms(Arc::new(comms.clone()))
+            .set_server_com_android_sdv_vpm_client_power_notification_service(Arc::new(
+                power_notification_receiver,
+            ))
+            .build()
             .await
             .unwrap();
+        let rpc_descriptor = ClientDescriptors::<com_android_sdv_vpm_vpm_system_service_rpc::Client>::COM_ANDROID_SDV_VPM_VPM_SYSTEM_SERVICE;
+        let client =
+            sdv_mw_clientlib::create_rpc_client(&comms, rpc_descriptor, ClientOptions::default())
+                .await
+                .unwrap();
 
         let subscriber_options = SubscribeOptions::builder()
             .vm_name(comms.context.get_self_fqin().get_sdv_vm_name().to_string())
             .build()
             .unwrap();
-        let mut subscriber = bundle
-            .create_observer(
-                subscriber::Variant::<sdv_vpm_api::vehicle::VehicleStateChange>::UNIQUE,
-                &subscriber_options,
-            )
-            .await
-            .unwrap();
+
+        let sub_descriptor = SubscriberDescriptors::<sdv_vpm_api::vehicle::VehicleStateChange>::COM_ANDROID_SDV_VPM_VEHICLE_VEHICLE_STATE_CHANGE_UNIQUE;
+        let mut subscriber =
+            sdv_mw_clientlib::create_observer(&comms, sub_descriptor, &subscriber_options)
+                .await
+                .unwrap();
 
         tokio::spawn(async move {
             while let Some(Ok(vehicle_state_changes)) = subscriber.next().await {
