@@ -46,6 +46,7 @@ rust_defaults {
         "libcom_android_sdv_vpm_vpm_system_service_rpc_rs",
         "libcom_android_sdv_vpm_client_power_notification_service_rpc_rs",
         "google.sdv.vpm-V1-rust",
+        "libsdv_mw_clientlib",
     ],
     proc_macros: [
         "libasync_trait",
