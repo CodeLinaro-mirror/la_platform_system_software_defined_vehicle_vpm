@@ -51,10 +51,8 @@ rust_defaults {
     proc_macros: [
         "libasync_trait",
     ],
-    system_ext_specific: true,
     lints: "android",
     clippy_lints: "android",
-    vintf_fragments: [":sdv_vpm_agent_vintf_fragments"],
 }
 
 rust_library {
@@ -82,7 +80,7 @@ rust_binary {
     rustlibs: [
         "libsdv_vpm",
     ],
-    system_ext_specific: true,
+    vintf_fragment_modules: ["google.sdv.vpm-service.xml"],
 }
 
 rust_test {
