@@ -13,22 +13,19 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# proto-file: //system/software_defined_vehicle/middleware/service_authz/proto/sdv/authz/policy/authz_policy.proto
-# proto-message: AuthzPolicy
+# proto-file:
+# //system/software_defined_vehicle/service_bundles_registry/proto/sdv_service_bundles_manifest.proto
+# proto-message: SdvServiceBundleManifestEntry
 
-# Permissions
+# This manifest will be used by a config-only APEX for the VPM.
+sdv_service_bundle_metadata {
+  # This name must match the agent's Bundle Name
+  name : "VpmSystemServiceBundle"
+  version_number : 1
+  version_name : "1"
 
-publisher {
-    message: "com.android.sdv.vpm.vehicle.VehicleStateChange"
-    topic: "com-android-sdv-vpm-vehicle-vehicle-state-change-unique"
-}
+  # Reference the manifest itself to mark this as a config-only declaration.
+  native_library_path : "etc/sdv_service_bundles_manifest.textproto"
 
-server {
-    service: "com.android.sdv.vpm.VpmSystemService"
-    channel: "com-android-sdv-vpm-vpm-system-service"
-}
-
-client {
-    service: "com.android.sdv.vpm.client.PowerNotificationService"
-    allow_all_channels: true
+  authorization_policy_path : "etc/acl.textproto"
 }
