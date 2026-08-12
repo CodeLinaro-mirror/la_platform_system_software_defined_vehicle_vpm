@@ -274,6 +274,7 @@ impl TestVePSM {
 
         let subscriber_options = SubscribeOptions::builder()
             .vm_name(comms.context.get_self_fqin().get_sdv_vm_name().to_string())
+            .read_on_subscribe(true)
             .build()
             .unwrap();
 
